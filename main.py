@@ -6,6 +6,7 @@ import time
 import base64
 import gzip
 import json
+import math
 import threading
 import uuid
 import contextlib
@@ -34,6 +35,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 MSDLL_TILE_CROSS          = 0
 MSDLL_TILE_DIAGONAL       = 1
 MSDLL_TILE_CROSS_DIAGONAL = 2
+# MSDLL_TILE_SPRING         = 3   # spring tile: disabled for now
 
 CALC_MODE_EXTRUSION  = 'extrusion'
 CALC_MODE_REVOLUTION = 'revolution'
@@ -49,6 +51,7 @@ TILE_TYPE_MAP = {
     "cross":          MSDLL_TILE_CROSS,
     "diagonal":       MSDLL_TILE_DIAGONAL,
     "cross_diagonal": MSDLL_TILE_CROSS_DIAGONAL,
+    # "spring":         MSDLL_TILE_SPRING,
     # "cross_diagonalx": MSDLL_TILE_CROSS_DIAGONAL
 }
 
@@ -70,16 +73,22 @@ TILE_PARAM_COUNTS = {
     "cross":          3,
     "diagonal":       3,
     "cross_diagonal": 3,
+    # "spring":         4,   # (#loops, helix diam., helix loop diam., base thickness)
 }
 
 
-# Tessellation fineness for every OBJ the DLL writes (MSDLLSetPolyTolerance):
-# an integer in [2, 200], higher = finer. The DLL rejects anything outside
-# that range. Keep in sync with TESSELLATION_TOLERANCE in the frontend's
+# Tessellation tolerance, as the client sends it: a number in [0, 1], lower =
+# finer. Keep in sync with TESSELLATION_TOLERANCE in the frontend's
 # calculation_params.ts.
-TOLERANCE_MIN     = 2
-TOLERANCE_MAX     = 200
-TOLERANCE_DEFAULT = 20
+TOLERANCE_MIN     = 0.0
+TOLERANCE_MAX     = 1.0
+TOLERANCE_DEFAULT = 0.5
+
+# What the DLL actually takes (MSDLLSetPolyTolerance): an integer fineness in
+# [2, 200], higher = finer; it rejects anything outside that range.
+# tolerance_to_fineness() maps the client's tolerance onto it.
+FINENESS_MIN = 2
+FINENESS_MAX = 200
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Queue capacity
@@ -416,21 +425,29 @@ def parse_tile_params(raw, tile_type=None) -> list:
     return params + [0.0] * (required - len(params))
 
 
+def tolerance_to_fineness(tolerance: float) -> int:
+    """Client tolerance in [0, 1] (lower = finer) -> the DLL's integer
+    fineness in [FINENESS_MIN, FINENESS_MAX] (higher = finer).
+    Logarithmic, so equal slider steps change the mesh by similar ratios:
+    0 -> 200, 0.5 -> 20, 1 -> 2."""
+    t = min(max(tolerance, TOLERANCE_MIN), TOLERANCE_MAX)
+    fineness = round(FINENESS_MAX * (FINENESS_MIN / FINENESS_MAX) ** t)
+    return min(max(fineness, FINENESS_MIN), FINENESS_MAX)
+
+
 def parse_tolerance(raw) -> int:
-    """Client tolerance (None = TOLERANCE_DEFAULT) -> int in
-    [TOLERANCE_MIN, TOLERANCE_MAX]. Raises TypeError/ValueError otherwise,
-    so a bad value is reported before it ever reaches the DLL."""
+    """Client tolerance (None/'' = TOLERANCE_DEFAULT), a number in
+    [TOLERANCE_MIN, TOLERANCE_MAX] -> the DLL's integer fineness (see
+    tolerance_to_fineness). Raises TypeError/ValueError otherwise, so a bad
+    value is reported before it ever reaches the DLL."""
     if raw is None or raw == '':
-        return TOLERANCE_DEFAULT
+        raw = TOLERANCE_DEFAULT
     if isinstance(raw, bool):
         raise TypeError("tolerance must be a number, got bool")
     value = float(raw)
-    if not value.is_integer():
-        raise ValueError(f"tolerance must be a whole number, got {raw}")
-    value = int(value)
-    if not TOLERANCE_MIN <= value <= TOLERANCE_MAX:
-        raise ValueError(f"tolerance must be between {TOLERANCE_MIN} and {TOLERANCE_MAX}, got {value}")
-    return value
+    if math.isnan(value) or not TOLERANCE_MIN <= value <= TOLERANCE_MAX:
+        raise ValueError(f"tolerance must be between {TOLERANCE_MIN} and {TOLERANCE_MAX}, got {raw}")
+    return tolerance_to_fineness(value)
 
 
 def tile_params_array(params):

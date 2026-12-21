@@ -16,7 +16,7 @@ const STEPS: HelpStep[] = [
   },
   {
     title: '2. Upload your surface file(s)',
-    body: 'Click "Load surface as IGES file" (or drag a .igs file onto the 3D viewer) to add your surface. Extrusion and Revolution need one file; Ruling needs two. Open "Viewer Settings" to adjust the Tessellation Tolerance (2–200, higher = finer) if the meshes look too coarse or take too long; it applies to the surface preview, the tile, the macro shape and the lattice.',
+    body: 'Click "Load surface as IGES file" (or drag a .igs file onto the 3D viewer) to add your surface. Extrusion and Revolution need one file; Ruling needs two. Open "Viewer Settings" to adjust the Tessellation Tolerance (0–1, lower = finer) if the meshes look too coarse or take too long; it applies to the surface preview, the tile, the macro shape and the lattice.',
   },
   {
     title: '3. Set the lattice parameters',

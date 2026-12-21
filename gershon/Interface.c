@@ -46,6 +46,12 @@ static int MSDLLVerifyInput(const char *Srf1IgsFile,
 			    double Graded[2],
 			    MSDLLTileType Tile,
 			    char ** const ErrStr);
+static int MSDLLVerifyInputVol(const char *VolItdFile,
+			       IritPrsrObjectStruct **Trivar,
+			       int NumTiles[3],
+			       double Graded[2],
+			       MSDLLTileType Tile,
+			       char ** const ErrStr);
 static IritPrsrObjectStruct *MSDLLGetTileAux(MSDLLTileType TileType,
 					     IrtRType *Params,
 					     IrtRType *Graded,
@@ -144,9 +150,11 @@ void MSDLLSetProgressReportFuncs(
 *                                                                            *
 * PARAMETERS:                                                                *
 *   Srf1IgsFile, Srf2IgsFile:  Read them if exists and fine.                 *
+*   Srf1, Srf2:                The read surfaces.			     *
 *   NumTiles:                  Verify the lattice sizes make sense.          *
 *   Graded:                    Verify graded domains.                        *
 *   Tile:                      Verify Tile type.                             *
+*   ErrStr:                    WIll hold the error i ncase of one.           *
 *                                                                            *
 * RETURN VALUE:                                                              *
 *   int:     TRUE if verified.  Otherwise an error (in ErrStr).              *
@@ -169,7 +177,7 @@ static int MSDLLVerifyInput(const char *Srf1IgsFile,
 
     *ErrStr = NULL;
 
-    if (Tile < MSDLL_TILE_CROSS || Tile > MSDLL_TILE_CROSS_DIAGONAL) {
+    if (Tile < MSDLL_TILE_CROSS || Tile > MSDLL_TILE_SPRING) {
         *ErrStr = "Tile type requested is not in range.";
 	return FALSE;
     }
@@ -235,6 +243,72 @@ static int MSDLLVerifyInput(const char *Srf1IgsFile,
 
 /*****************************************************************************
 * DESCRIPTION:                                                               *
+*   Verifies the input data.                                                 *
+*                                                                            *
+* PARAMETERS:                                                                *
+*   VolItdFile:    Volume to read if exists and fine.	                     *
+*   Trivar:        Read volume, if ok.					     *
+*   NumTiles:      Verify the lattice sizes make sense.		             *
+*   Graded:        Verify graded domains.		                     *
+*   Tile:          Verify Tile type.      		                     *
+*   ErrStr:        Will hold the error i ncase of one. 		             *
+*                                                                            *
+* RETURN VALUE:                                                              *
+*   int:     TRUE if verified.  Otherwise an error (in ErrStr).              *
+*****************************************************************************/
+static int MSDLLVerifyInputVol(const char *VolItdFile,
+			       IritPrsrObjectStruct **Trivar,
+			       int NumTiles[3],
+			       double Graded[2],
+			       MSDLLTileType Tile,
+			       char ** const ErrStr)
+{
+    int i, Handler;
+
+    IritPrsrSetPolyListCirc(TRUE);
+    IritMiscSetIritParallelExec(IRIT_PARA_NUM_THREADS);
+
+    *ErrStr = NULL;
+
+    if (Tile < MSDLL_TILE_CROSS || Tile > MSDLL_TILE_SPRING) {
+        *ErrStr = "Tile type requested is not in range.";
+	return FALSE;
+    }
+
+    for (i = 0; i < 3; i++) {
+        if (NumTiles[i] < 0 || NumTiles[i] > 10) {
+	    *ErrStr = "Number of tiles is not in the valid range.";
+	    return FALSE;
+	}
+    }
+
+    for (i = 0; i < 2; i++) {
+        if (Graded[i] < 0.1 || Graded[i] > 2.5) {
+	    *ErrStr = "Grading information is not in the valid range.";
+	    return FALSE;
+	}
+    }
+
+    if ((Handler = IritPrsrOpenDataFile(VolItdFile, TRUE, TRUE)) >= 0) {
+        *Trivar = IritPrsrGetObjects(Handler);
+
+	/* Done with file - close it. */
+	IritPrsrCloseStream(Handler, TRUE);
+    }
+    if (Handler < 0 || *Trivar == NULL) {
+	*ErrStr = "Failed to read volume itd file.";
+	return FALSE;
+    }
+    else if (!IRIT_PRSR_IS_TRIVAR_OBJ(*Trivar)) {
+        *ErrStr = "Input file is not holding a volume.";
+	return FALSE;
+    }
+
+    return TRUE;
+}
+
+/*****************************************************************************
+* DESCRIPTION:                                                               *
 *   Creates and return the desired tile.                                     *
 *                                                                            *
 * PARAMETERS:                                                                *
@@ -242,6 +316,8 @@ static int MSDLLVerifyInput(const char *Srf1IgsFile,
 *   Params:   For Cross tile: (Outer Radius, Inner Radius)                   *
 *             For Diagonal tiles: (Center Size, Corner Size, Smooth Factor). *
 *             For Cross-Diagonal tile: (Cross Radius, Diagonal Radius)       *
+*             For Spring tile (#Helix Loops, Helix Diam., Helix Loop Diam.,  *
+*	                       BaseThickness),				     *
 *   Graded:   We be used to create a graded lattice in the ruled direction   *
 *             (variable arm thicknesses).				     *
 *                                                                            *
@@ -256,7 +332,7 @@ static IritPrsrObjectStruct *MSDLLGetTileAux(MSDLLTileType TileType,
     int i;
     IrtRType
         GradedMid = IRIT_BLEND(Graded[0], Graded[1], 0.5);
-    IritPrsrObjectStruct
+    IritPrsrObjectStruct *PTmp,
         *TileObj = NULL;
 
     *ErrStr = NULL;
@@ -309,6 +385,33 @@ static IritPrsrObjectStruct *MSDLLGetTileAux(MSDLLTileType TileType,
 						   ErrStr);
 	    break;
 	}
+        case MSDLL_TILE_SPRING:
+	{
+	    const IritCagdPtStruct
+	        Center = { NULL, NULL, { 0.0, 0.0, 0.0 } };
+	    IritCagdCrvStruct
+	        *Circ = IritCagdBspCrvCreatePCircle(&Center, Params[1]);
+	    IritCagdSrfStruct
+	        *HelixSec = IritCagdOneBoolSumSrf(Circ),
+	        *BaseSec = IritCagdPrimPlaneSrf(-0.5, -0.5, 0.5, 0.5, 0.0);
+	    IrtHmgnMatType Mat;
+
+	    IritCagdCrvFree(Circ);
+	    IritMiscMatGenMatRotZ1(M_PI / 2.0, Mat);
+	    IritCagdSrfMatTransform2(BaseSec, Mat);
+
+	    TileObj = IritUserMicroZSpringTile2(Params[0], Params[2],
+						Params[3], HelixSec,
+						BaseSec, BaseSec, ErrStr);
+
+	    IritCagdSrfFree(HelixSec);
+	    IritCagdSrfFree(BaseSec);
+
+	    PTmp = IritGeomTransformObj2UnitSize(TileObj, FALSE);
+	    IritPrsrFreeObject(TileObj);
+	    TileObj = PTmp;
+	    break;
+	}
     }
 
     /* Verify running on the right server. */
@@ -347,9 +450,11 @@ static IritPrsrObjectStruct *MSDLLGetTileAux(MSDLLTileType TileType,
 *                                                                            *
 * PARAMETERS:                                                                M
 *   TileType: Tile type to create.                                           M
-*   Params:   For Cross tile: (Outer Radius, Inner Radius)                   M
-*             For Diagonal tiles: (Center Size, Corner Size, Smooth Factor). M
-*             For Cross-Diagonal tile: (Cross Radius, Diagonal Radius)       M
+*   Params:   For Cross tile: (Outer Radius, Inner Radius),                  M
+*             For Diagonal tiles: (Center Size, Corner Size, Smooth Factor), M
+*             For Cross-Diagonal tile: (Cross Radius, Diagonal Radius),      M
+*             For Spring tile (#Helix Loops, Helix Diam., Helix Loop Diam.,  M
+*	                       BaseThickness),				     M
 *   Graded:   Will be used to create a graded lattice in the third dim.      M
 *             (variable arm thicknesses).				     M
 *   MSOBJFile: Name of OBJ file to save the tile in.	 	             M
@@ -621,6 +726,8 @@ const char *MSDLLMSFromRuling(const char *Srf1IgsFile,
     IritPrsrOBJSaveFile(MS, MSOBJFile, TRUE, TRUE, FALSE, TRUE);
 
     IritPrsrFreeObject(MS);
+    IritPrsrFreeObject(Srf1);
+    IritPrsrFreeObject(Srf2);
 
     return NULL;
 }
@@ -655,7 +762,7 @@ const char *MSDLLMSFromRuling(const char *Srf1IgsFile,
 *                                                                            M
 *                                                                            *
 * KEYWORDS:                                                                  M
-*   MSDLLMSFromRuling                                                        M
+*   MSDLLMSFromExtrusion                                                     M
 *****************************************************************************/
 const char *MSDLLMSFromExtrusion(const char *SrfIgsFile,
 				 double ExtrudeLength,
@@ -720,6 +827,7 @@ const char *MSDLLMSFromExtrusion(const char *SrfIgsFile,
     IritPrsrOBJSaveFile(MS, MSOBJFile, TRUE, TRUE, FALSE, TRUE);
 
     IritPrsrFreeObject(MS);
+    IritPrsrFreeObject(Srf);
 
     return NULL;
 }
@@ -727,9 +835,9 @@ const char *MSDLLMSFromExtrusion(const char *SrfIgsFile,
 /*****************************************************************************
 * DESCRIPTION:                                                               M
 *   Builds a microstructure lattice in the revolution volume from surface    M
-* SrfIgsFile, as an IGES file.  Extrusion is in +Z ExtrudeLength amount.     M
-* Lattice will have (NumTiles[0], NumTiles[1]) Tile tiles in the surfaces    M
-* and NumTiles[2] in the extrusion direction.  Result will be saved in       M
+* SrfIgsFile, as an IGES file.  					     M
+* Lattice will have (NumTiles[0], NumTiles[1]) tiles in the surface dirs     M
+* and NumTiles[2] in the revolving direction.  Result will be saved in       M
 * MSIGSFile and MSOBJFile, for IGES and OBJ files respectively.              M
 *                                                                            *
 * PARAMETERS:                                                                M
@@ -754,7 +862,7 @@ const char *MSDLLMSFromExtrusion(const char *SrfIgsFile,
 *                                                                            M
 *                                                                            *
 * KEYWORDS:                                                                  M
-*   MSDLLMSFromRuling                                                        M
+*   MSDLLMSFromRevolution                                                    M
 *****************************************************************************/
 const char *MSDLLMSFromRevolution(const char *SrfIgsFile,
 				  int NumTiles[3],
@@ -782,7 +890,7 @@ const char *MSDLLMSFromRevolution(const char *SrfIgsFile,
     TV = IritTrivTVOfRev(Srf -> U.Srfs);
     /* Swap U and W so W will be the revolving axis. */
     IritTrivTVReverse2Dirs2(TV, IRIT_TRIV_CONST_U_DIR, IRIT_TRIV_CONST_W_DIR);
-    IritCagdBspKnotScale(TV -> WKnotVector,       /* Map [0, 4] to [ 0, 1]. */
+    IritCagdBspKnotScale(TV -> WKnotVector,       /* Map [0, 4] to [0, 1]. */
 		         IRIT_TRIV_TV_WPT_LST_LEN(TV) + TV -> WOrder, 0.25);
 
     if (NumTiles[0] == 0 || NumTiles[1] == 0 || NumTiles[2] == 0) {
@@ -794,7 +902,101 @@ const char *MSDLLMSFromRevolution(const char *SrfIgsFile,
         TileObj = NULL;
     }
     else {
-       if ((TileObj = MSDLLGetTileAux(TileType, TileParams, Graded,
+        if ((TileObj = MSDLLGetTileAux(TileType, TileParams, Graded,
+				       (char ** const) &ErrStr)) == NULL ||
+	    ErrStr != NULL) {
+	    sprintf(GlblErrStr, "Failed to create desired tile - %s", ErrStr);
+	    return GlblErrStr;
+	}
+    }
+
+    MS = MSDLLGenMS(TV, TileObj, NumTiles, Graded, TileType, TileParams,
+		    &ErrStr);
+    if (ErrStr != NULL) {
+        sprintf(GlblErrStr, "Failed to create desired lattice - %s", ErrStr);
+    }
+    IritTrivTVFree(TV);
+    if (TileObj != NULL)
+        IritPrsrFreeObject(TileObj);
+
+    IritMiscMatGenUnitMat(UnitMat);
+    IritPrsrIgesSaveFile(MS, UnitMat, MSIGSFile, FALSE);
+
+    /* Convert to polygons, in place. */
+    MS = IritPrsrConvertFreeFormHierachy(MS, &TessState, TRUE, TRUE);
+    IritPrsrOBJSaveFile(MS, MSOBJFile, TRUE, TRUE, FALSE, TRUE);
+
+    IritPrsrFreeObject(MS);
+    IritPrsrFreeObject(Srf);
+
+    return NULL;
+}
+
+#ifdef MSDLL_USE_FFD
+
+/*****************************************************************************
+* DESCRIPTION:                                                               M
+*   Builds a microstructure lattice in the given volume VOlItdFile, as an    M
+* ITD file.  Lattice will have (NumTiles[0], NumTiles[1], NumTiles[2])       M
+* tiles in volume.  Result will be saved in MSIGSFile and MSOBJFile, for     M
+* IGES and OBJ files respectively.				             M
+*                                                                            *
+* PARAMETERS:                                                                M
+*   SrfIgsFile:  The surface, given as IGES files, to rotate volume of       M
+*              revolution from, for the microstructure.		             M
+*   NumTiles:  Number of tiles to place in the lattice, in the three         M
+*              parametric directions of the volume.  Number of NumTiles[2]   M
+*              will be rounded to the closest divisable by 4 number.	     M
+*                If, however, NumTiles is zero in any direction the          M
+*              constructed macro shape trivariate is returned instead.       M
+*   Graded:    We be used to create a graded lattice in extruded direction   M
+*              (variable arm thicknesses).				     M
+*   TileType:  Type of tile to use.                                          M
+*   TileParams: Two or three numeric parameters to control tiles, depending  M
+*              on Tile type.						     M
+*   MSIGSFile, MSOBJFile:  Names of output file to save the lattice in.      M
+*                                                                            *
+* RETURN VALUE:                                                              M
+*   const char *:   NULL if succesful. An error string if not.               M
+*                                                                            *
+* SEE ALSO:                                                                  M
+*                                                                            M
+*                                                                            *
+* KEYWORDS:                                                                  M
+*   MSDLLMSFromVolume                                                        M
+*****************************************************************************/
+const char *MSDLLMSFromVolume(const char *VOlItdFile,
+			      int NumTiles[3],
+			      double Graded[2],
+			      MSDLLTileType TileType,
+			      double *TileParams,
+			      const char *MSIGSFile,
+			      const char *MSOBJFile)
+{
+    char * ErrStr;
+    IrtHmgnMatType UnitMat;
+    IritTrivTVStruct *TV;
+    IritPrsrObjectStruct *MS, *TileObj, *Trivar;
+    IritPrsrFreeformConvStateStruct
+        TessState = IritPrsrFFCState;
+
+    if (!MSDLLVerifyInputVol(VOlItdFile, &Trivar, NumTiles,
+			     Graded, TileType, (char ** const) &ErrStr))
+        return ErrStr;
+
+    TV = IritTrivTVCopy(Trivar -> U.Trivars);
+    IritPrsrFreeObject(Trivar);
+
+    if (NumTiles[0] == 0 || NumTiles[1] == 0 || NumTiles[2] == 0) {
+        MSDLLSaveTrivar(TV, MSIGSFile, MSOBJFile);
+	return NULL;
+    }
+
+    if (Graded[0] != 1.0 || Graded[1] != 1.0) {
+        TileObj = NULL;
+    }
+    else {
+        if ((TileObj = MSDLLGetTileAux(TileType, TileParams, Graded,
 				       (char ** const) &ErrStr)) == NULL ||
 	    ErrStr != NULL) {
 	    sprintf(GlblErrStr, "Failed to create desired tile - %s", ErrStr);
@@ -822,6 +1024,8 @@ const char *MSDLLMSFromRevolution(const char *SrfIgsFile,
 
     return NULL;
 }
+
+#endif /* MSDLL_USE_FFD */
 
 /*****************************************************************************
 * DESCRIPTION:                                                               M

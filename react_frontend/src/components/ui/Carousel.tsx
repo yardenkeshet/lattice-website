@@ -47,13 +47,24 @@ const Carousel = React.forwardRef<HTMLDivElement, CarouselProps>(
     },
     ref
   ) => {
-    const [current, setCurrent] = React.useState(() =>
-      images.length > 1 ? Math.floor(Math.random() * images.length) : 0
-    )
+    // Always start on the first image (index 0)
+    const [current, setCurrent] = React.useState(0)
+    const [firstReady, setFirstReady] = React.useState(false)
     const [hoveredArrow, setHoveredArrow] = React.useState<'left' | 'right' | null>(null)
     const count = images.length
     const [isPaused, setIsPaused] = React.useState(false)
     const pauseTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+
+    // Reset to first image if the images array changes. Compared against the
+    // previous array (not run on mount): a mount-time reset could land after a
+    // cached first image already fired onLoad, leaving autoplay stuck forever.
+    const prevImagesRef = React.useRef(images)
+    React.useEffect(() => {
+      if (prevImagesRef.current === images) return
+      prevImagesRef.current = images
+      setCurrent(0)
+      setFirstReady(false)
+    }, [images])
 
     // Clean up pause timer on unmount
     React.useEffect(() => {
@@ -61,6 +72,17 @@ const Carousel = React.forwardRef<HTMLDivElement, CarouselProps>(
         if (pauseTimerRef.current !== null) clearTimeout(pauseTimerRef.current)
       }
     }, [])
+
+    // Preload the next 2 slides ahead of `current` in the background
+    React.useEffect(() => {
+      if (count <= 1) return
+      const aheadOffsets = [1, 2]
+      aheadOffsets.forEach((offset) => {
+        const targetIdx = (current + offset) % count
+        const preloadImg = new Image()
+        preloadImg.src = images[targetIdx].src
+      })
+    }, [current, count, images])
 
     const handleArrowInteraction = () => {
       setIsPaused(true)
@@ -80,15 +102,15 @@ const Carousel = React.forwardRef<HTMLDivElement, CarouselProps>(
     }
     const goTo = (i: number) => { if (!disabled) setCurrent(i) }
 
-    // Auto-play
+    // Auto-play waits until the first image has loaded so it never skips slide 0
     React.useEffect(() => {
-      if (!autoPlay || disabled || isPaused) return
+      if (!autoPlay || disabled || isPaused || !firstReady) return
       const id = setInterval(
         () => setCurrent(i => (i === count - 1 ? (loop ? 0 : count - 1) : i + 1)),
         autoPlay
       )
       return () => clearInterval(id)
-    }, [autoPlay, disabled, count, loop, isPaused])
+    }, [autoPlay, disabled, count, loop, isPaused, firstReady])
 
     // Keyboard navigation
     const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -127,20 +149,32 @@ const Carousel = React.forwardRef<HTMLDivElement, CarouselProps>(
           }}
           aria-live="polite"
         >
-          {images.map((img, i) => (
-            <div
-              key={img.src}
-              style={slideContainerStyle}
-              aria-hidden={i !== current}
-            >
-              <img
-                src={img.src}
-                alt={img.alt ?? `Slide ${i + 1}`}
-                style={slideImgStyle}
-                draggable={false}
-              />
-            </div>
-          ))}
+          {images.map((img, i) => {
+            const isFirst = i === 0
+            // Eagerly load the first slide (and nearby slides); lazy-load the rest
+            const shouldEagerLoad = isFirst || Math.abs(i - current) <= 2
+
+            return (
+              <div
+                key={img.src}
+                style={slideContainerStyle}
+                aria-hidden={i !== current}
+              >
+                <img
+                  src={img.src}
+                  alt={img.alt ?? `Slide ${i + 1}`}
+                  style={slideImgStyle}
+                  draggable={false}
+                  loading={shouldEagerLoad ? 'eager' : 'lazy'}
+                  fetchPriority={isFirst ? 'high' : 'low'}
+                  decoding={isFirst ? 'sync' : 'async'}
+                  // onError too, so a broken first image never blocks autoplay
+                  onLoad={isFirst ? () => setFirstReady(true) : undefined}
+                  onError={isFirst ? () => setFirstReady(true) : undefined}
+                />
+              </div>
+            )
+          })}
         </div>
 
         {/* ── Edge gradient overlay ── */}

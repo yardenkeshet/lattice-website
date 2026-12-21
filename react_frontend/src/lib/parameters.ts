@@ -8,6 +8,7 @@ export const RULING = 'ruling'
 export const CROSS = 'cross'
 export const DIAGONAL = 'diagonal'
 export const CROSS_DIAGONAL = 'cross_diagonal'
+// export const SPRING = 'spring'   // spring tile: disabled for now
 
 export const DEFAULT_CALC_MODE: CalcMode = EXTRUSION
 

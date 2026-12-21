@@ -124,9 +124,9 @@ def test_tolerance_is_forwarded_to_the_dll(monkeypatch):
     monkeypatch.setattr(main_module.dll_background, 'iges2obj', _fake)
     client = main_module.app.test_client()
 
-    assert _post(client, extra_form={'tolerance': '150'}).status_code == 200
+    assert _post(client, extra_form={'tolerance': '0'}).status_code == 200
     assert _post(client).status_code == 200
-    assert seen == [150, main_module.TOLERANCE_DEFAULT]
+    assert seen == [200, 20]
 
 
 def test_out_of_range_tolerance_is_rejected_before_the_dll(monkeypatch):
@@ -140,9 +140,9 @@ def test_out_of_range_tolerance_is_rejected_before_the_dll(monkeypatch):
     monkeypatch.setattr(main_module.dll_background, 'iges2obj', _fake)
     client = main_module.app.test_client()
 
-    resp = _post(client, extra_form={'tolerance': '0.5'})
+    resp = _post(client, extra_form={'tolerance': '20'})
     assert resp.status_code == 400
     assert 'tolerance' in resp.get_json()['error']
     assert seen == []
     # The rejection never took the lane, so the next request goes through.
-    assert _post(client, extra_form={'tolerance': '20'}).status_code == 200
+    assert _post(client, extra_form={'tolerance': '0.5'}).status_code == 200
