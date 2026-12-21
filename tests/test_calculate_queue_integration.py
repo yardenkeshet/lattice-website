@@ -196,7 +196,7 @@ def test_tile_call_is_not_blocked_by_a_running_main_calculation(monkeypatch):
 
     start = time.time()
     c2.emit('calculate_tile', {
-        'values': [0.15, 0.05, 0.0], 'type': 'cross', 'tolerance': 20,
+        'values': [0.15, 0.05, 0.0], 'type': 'cross', 'tolerance': 0.5,
     })
     assert _wait_until(lambda: any(
         m['name'] == 'result' for m in c2.get_received()
@@ -459,14 +459,27 @@ def test_short_list_is_padded_to_tile_type_count(monkeypatch):
 
 
 @pytest.mark.parametrize("raw, expected", [
-    (None, main_module.TOLERANCE_DEFAULT), ('', main_module.TOLERANCE_DEFAULT),
-    (2, 2), (200, 200), (50.0, 50), ('35', 35),
+    (None, 20), ('', 20),            # default tolerance 0.5 -> fineness 20
+    (0, 200), (0.0, 200), (1, 2), ('1', 2),
+    (0.5, 20), ('0.25', 63), (0.75, 6),
 ])
 def test_parse_tolerance_accepts(raw, expected):
     assert main_module.parse_tolerance(raw) == expected
 
 
-@pytest.mark.parametrize("raw", [0, 1, 201, 0.5, 20.5, 'abc', True, [20]])
+@pytest.mark.parametrize("t", [i / 100 for i in range(101)])
+def test_every_tolerance_maps_to_a_legal_whole_fineness(t):
+    f = main_module.parse_tolerance(t)
+    assert isinstance(f, int)
+    assert main_module.FINENESS_MIN <= f <= main_module.FINENESS_MAX
+
+
+def test_lower_tolerance_never_gives_a_coarser_mesh():
+    fs = [main_module.parse_tolerance(i / 100) for i in range(101)]
+    assert fs == sorted(fs, reverse=True)
+
+
+@pytest.mark.parametrize("raw", [-0.1, 1.01, 20, 'abc', 'nan', True, [0.5]])
 def test_parse_tolerance_rejects(raw):
     with pytest.raises((TypeError, ValueError)):
         main_module.parse_tolerance(raw)
@@ -486,13 +499,13 @@ def test_calculate_forwards_tolerance(monkeypatch, calc_mode):
     c1.get_received()
     payload = _calc_payload()
     payload['args']['calcMode'] = calc_mode
-    payload['tolerance'] = 120
+    payload['tolerance'] = 0.25
     if calc_mode == 'ruling':
         payload['surface2_b64'] = base64.b64encode(b'second surface bytes').decode('ascii')
     c1.emit('calculate', payload)
 
     assert _wait_until(lambda: any(e['name'] == 'result' for e in c1.get_received()), timeout=5.0)
-    assert received == [120]
+    assert received == [63]
 
 
 def test_calculate_rejects_out_of_range_tolerance(monkeypatch):
@@ -503,7 +516,7 @@ def test_calculate_rejects_out_of_range_tolerance(monkeypatch):
     c1 = main_module.socketio.test_client(main_module.app)
     c1.get_received()
     payload = _calc_payload()
-    payload['tolerance'] = 500
+    payload['tolerance'] = 5
     c1.emit('calculate', payload)
 
     events = []
@@ -521,8 +534,8 @@ def test_calculate_tile_forwards_tolerance(monkeypatch):
 
     c1 = main_module.socketio.test_client(main_module.app)
     c1.get_received()
-    c1.emit('calculate_tile', {'type': 'cross', 'values': [0.2, 0.0, 0.4], 'tolerance': 64})
+    c1.emit('calculate_tile', {'type': 'cross', 'values': [0.2, 0.0, 0.4], 'tolerance': 1})
     c1.emit('calculate_tile', {'type': 'cross', 'values': [0.2, 0.0, 0.4]})
 
     assert _wait_until(lambda: len(received) == 2, timeout=2.0)
-    assert received == [64, main_module.TOLERANCE_DEFAULT]
+    assert received == [2, 20]

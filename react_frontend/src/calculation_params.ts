@@ -14,10 +14,11 @@ export type CalcMode = keyof typeof CALC_MODE_DEFS
 
 export const MAX_EXTRUSION_LENGTH = 100;
 
-// Tessellation fineness for every OBJ the DLL writes (surface preview, tile,
-// macro shape, lattice) — MSDLLSetPolyTolerance accepts integers in [2, 200],
-// higher = finer. Keep in sync with TOLERANCE_* in main.py.
-export const TESSELLATION_TOLERANCE = { min: 2, max: 200, default: 20 } as const;
+// Tessellation tolerance for every OBJ the DLL writes (surface preview, tile,
+// macro shape, lattice): a number in [0, 1], lower = finer. The backend maps it
+// to the DLL's whole-number fineness in [2, 200] (0 -> 200, 0.5 -> 20, 1 -> 2).
+// Keep in sync with TOLERANCE_* in main.py.
+export const TESSELLATION_TOLERANCE = { min: 0, max: 1, default: 0.5, step: 0.05 } as const;
 
 // images for the tile type buttons in the UI
 // to add a new tile type follow these 2 steps:

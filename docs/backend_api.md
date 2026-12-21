@@ -56,11 +56,13 @@ Downloads the result files for a completed calculation as a ZIP archive.
 
 Every request that makes the DLL write an OBJ — `calculate`, `calculate_tile` and
 `POST /convert_igs_to_obj` (form field `tolerance`) — accepts an optional `tolerance`:
-an integer in **[2, 200]**, higher = finer, default **20** (`TOLERANCE_*` in `main.py`).
+a number in **[0, 1]**, lower = finer, default **0.5** (`TOLERANCE_*` in `main.py`).
+The server converts it to the DLL's whole-number fineness in **[2, 200]** (higher = finer)
+on a log scale — 0 → 200, 0.5 → 20, 1 → 2 (`tolerance_to_fineness`).
 The fineness is global state inside the DLL rather than an argument of any call, so
 `DllInstance` calls `MSDLLSetPolyTolerance` immediately before every
 `MSDLLGetTile` / `MSDLLMSFrom*` / `MSDLLIGES2OBJ` call on that instance. An
-out-of-range or non-integer value is rejected before the DLL is touched (an `error`
+out-of-range or non-numeric value is rejected before the DLL is touched (an `error`
 event for the socket events, HTTP 400 for the conversion endpoint).
 
 ## Socket.IO Events
@@ -80,7 +82,7 @@ Triggers a full lattice generation from an uploaded STL surface.
   "stl_text_b64": "<base64 string>", // base64-encoded STL file content
   "binary": false,                   // optional: true if the STL is binary format
   "client_ts": 1234567890.123,       // performance.now() timestamp, used for round-trip timing
-  "tolerance": 20,                   // optional: tessellation fineness, integer 2–200 (higher = finer); default 20
+  "tolerance": 0.5,                  // optional: tessellation tolerance, number 0–1 (lower = finer); default 0.5
   "args": {
     "tileType": "cross",             // "cross" | "diagonal" | "cross_diagonal"
     "nt1": 20,                       // tile count X (integer)
@@ -119,7 +121,7 @@ Generates a standalone tile preview (no surface input needed).
 {
   "type": "diagonal",          // "cross" | "diagonal" | "cross_diagonal"
   "values": [0.2, 0.1, 0.4],  // tile shape parameters, any length (padded with 0s to at least 3)
-  "tolerance": 20              // optional: tessellation fineness, integer 2–200 (higher = finer); default 20
+  "tolerance": 0.5             // optional: tessellation tolerance, number 0–1 (lower = finer); default 0.5
 }
 ```
 

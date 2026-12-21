@@ -358,16 +358,16 @@ const LatticeMenu = React.forwardRef<HTMLDivElement, LatticeMenuProps>(
               Reset Display Settings
             </Button>
             <Divider />
-            <Tooltip content={`Fineness of the tessellation (${TESSELLATION_TOLERANCE.min}–${TESSELLATION_TOLERANCE.max}) used for every mesh the engine produces: the surface preview, the tile, the macro shape and the lattice. Higher values give a finer, more accurate mesh but are slower and larger.`}>
+            <Tooltip content={`Tessellation tolerance (${TESSELLATION_TOLERANCE.min}–${TESSELLATION_TOLERANCE.max}) used for every mesh the engine produces: the surface preview, the tile, the macro shape and the lattice. Lower values give a finer, more accurate mesh but are slower and larger.`}>
               <div style={sliderRowStyle}>
                 <Slider
                   label="Tessellation Tolerance"
                   min={TESSELLATION_TOLERANCE.min}
                   max={TESSELLATION_TOLERANCE.max}
-                  step={1}
+                  step={TESSELLATION_TOLERANCE.step}
                   value={[localTolerance]}
                   showValue
-                  valuePrecision={0}
+                  valuePrecision={2}
                   fontSize={12}
                   onValueChange={([v]) => setLocalTolerance(v)}
                   onValueCommit={([v]) => { setLocalTolerance(v); onToleranceChange(v) }}
