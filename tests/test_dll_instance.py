@@ -48,7 +48,7 @@ def test_get_tile_reports_dll_error_without_raising(tmp_path):
         instance = DllInstance({MAIN_DLL_PATH!r}, emit=lambda *a: None)
         params = (ctypes.c_double * 2)(0.0, 0.0)
         graded = (ctypes.c_double * 2)(0.2, 1.5)
-        err = instance.get_tile(0, params, graded, 0.0, {out_stl!r}.encode("ascii"))
+        err = instance.get_tile(0, params, graded, 20, {out_stl!r}.encode("ascii"))
         assert err is not None and isinstance(err, str), repr(err)
         print("DLL_RETURNED_CLEAN_ERROR")
     """)
@@ -125,7 +125,7 @@ def test_prepare_background_dll_copy_creates_a_loadable_copy(tmp_path):
     params = (ctypes.c_double * 2)(0.15, 0.05)
     graded = (ctypes.c_double * 2)(0.2, 1.5)
     out_stl = str(tmp_path / "from_copy.stl").encode("ascii")
-    assert instance.get_tile(0, params, graded, 0.0, out_stl) is None
+    assert instance.get_tile(0, params, graded, 20, out_stl) is None
 
 
 def test_prepare_background_dll_copy_is_idempotent_across_restarts(tmp_path):
@@ -185,13 +185,14 @@ def test_from_extrusion_passes_six_tile_params_through_ctypes():
 
     class _FakeDll:
         MSDLLMSFromExtrusion = fake_fn
+        MSDLLSetPolyTolerance = staticmethod(lambda tol: None)
     instance._dll = _FakeDll()
 
     six = [0.11, 0.22, 0.33, 0.44, 0.55, 0.66]
     err = instance.from_extrusion(
         b"in.igs", 12.5,
         (ctypes.c_int * 3)(2, 3, 4), (ctypes.c_double * 2)(0.2, 1.5),
-        2, (ctypes.c_double * 6)(*six), b"out.igs", b"out.obj",
+        2, (ctypes.c_double * 6)(*six), b"out.igs", b"out.obj", 20,
     )
 
     assert err is None
@@ -199,3 +200,67 @@ def test_from_extrusion_passes_six_tile_params_through_ctypes():
         'length': 12.5, 'num_tiles': [2, 3, 4], 'graded': [0.2, 1.5],
         'tile_type': 2, 'tile_params': six,
     }
+
+
+class _RecordingDll:
+    """Stands in for the loaded DLL: records the order of calls, so tests
+    can check that the tolerance is set right before each OBJ-producing call."""
+    def __init__(self, tolerance_error=None):
+        self.calls = []
+        self._tolerance_error = tolerance_error
+
+    def MSDLLSetPolyTolerance(self, tol):
+        self.calls.append(("MSDLLSetPolyTolerance", tol.value))
+        return self._tolerance_error
+
+    def __getattr__(self, name):
+        if not name.startswith("MSDLL"):
+            raise AttributeError(name)
+        def _fn(*args):
+            self.calls.append((name,))
+            return None
+        return _fn
+
+
+def _instance_with(fake_dll):
+    instance = DllInstance(MAIN_DLL_PATH, emit=_no_emit)
+    _KEEP_ALIVE.append(instance)
+    instance._dll = fake_dll
+    return instance
+
+
+_EVERY_DLL_CALL = {
+    "MSDLLGetTile": lambda i, t: i.get_tile(0, None, None, t, b"out.obj"),
+    "MSDLLMSFromRevolution": lambda i, t: i.from_revolution(b"a.igs", None, None, 0, None, b"o.igs", b"o.obj", t),
+    "MSDLLMSFromExtrusion": lambda i, t: i.from_extrusion(b"a.igs", 10.0, None, None, 0, None, b"o.igs", b"o.obj", t),
+    "MSDLLMSFromRuling": lambda i, t: i.from_ruling(b"a.igs", b"b.igs", None, None, 0, None, b"o.igs", b"o.obj", t),
+    "MSDLLIGES2OBJ": lambda i, t: i.iges2obj(b"a.igs", b"a.obj", t),
+}
+
+
+@pytest.mark.parametrize("dll_fn", sorted(_EVERY_DLL_CALL))
+def test_every_dll_call_sets_the_tolerance_first(dll_fn):
+    fake = _RecordingDll()
+    instance = _instance_with(fake)
+
+    assert _EVERY_DLL_CALL[dll_fn](instance, 37) is None
+
+    assert fake.calls == [("MSDLLSetPolyTolerance", 37), (dll_fn,)]
+
+
+@pytest.mark.parametrize("dll_fn", sorted(_EVERY_DLL_CALL))
+def test_rejected_tolerance_skips_the_call_and_returns_the_error(dll_fn):
+    fake = _RecordingDll(tolerance_error=b"Invalid tolerance of 1.")
+    instance = _instance_with(fake)
+
+    assert _EVERY_DLL_CALL[dll_fn](instance, 1) == "Invalid tolerance of 1."
+
+    assert fake.calls == [("MSDLLSetPolyTolerance", 1)]
+
+
+@pytest.mark.parametrize("tolerance, ok", [(1, False), (2, True), (20, True), (200, True), (201, False)])
+def test_real_dll_tolerance_range(tolerance, ok):
+    instance = DllInstance(MAIN_DLL_PATH, emit=_no_emit)
+    _KEEP_ALIVE.append(instance)
+    err = instance.set_poly_tolerance(tolerance)
+    assert (err is None) == ok, err

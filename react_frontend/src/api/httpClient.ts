@@ -1,4 +1,5 @@
 import type { CalculateArgs } from './types';
+import { TESSELLATION_TOLERANCE } from '../calculation_params';
 
 // '||' (not '??') deliberately: VITE_BACKEND_URL is left blank in .env for
 // local dev, and '??' doesn't treat an empty string as missing.
@@ -10,7 +11,7 @@ const BASE_URL = import.meta.env.VITE_BACKEND_URL || import.meta.env.VITE_BACKEN
  *
  * Expected server response: JSON { obj_b64: string }
  */
-export async function convertIgsToObj(file: File, tolerance: number = 0.0): Promise<string> {
+export async function convertIgsToObj(file: File, tolerance: number = TESSELLATION_TOLERANCE.default): Promise<string> {
   const form = new FormData();
   form.append('file', file);
   form.append('tolerance', String(tolerance));
