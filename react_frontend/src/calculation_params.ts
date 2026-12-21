@@ -1,4 +1,5 @@
 import { CROSS, CROSS_DIAGONAL, DIAGONAL, EXTRUSION, REVOLUTION, RULING, type TileDef } from "./lib/parameters";
+// import { SPRING } from "./lib/parameters";   // spring tile: disabled for now
 
 // Calculation modes and their required number of input files
 // to add a new calculation mode, add it to this list and to the CALC_MODE_DEFS object below
@@ -24,6 +25,7 @@ export const TESSELLATION_TOLERANCE = { min: 2, max: 200, default: 20 } as const
 import crossImg from './assets/TileTypes/cross.png'
 import diagonalImg from './assets/TileTypes/diagonal.png'
 import crossDiagonalImg from './assets/TileTypes/cross-diagonal.png'
+// import springImg from './assets/TileTypes/spring.png'   // spring tile: disabled for now
 
 // 2/2 add new tile type to the TILE_DEFS object below, with its label, image and sliders
 export const TILE_DEFS: Record<string, TileDef> = {
@@ -52,6 +54,19 @@ export const TILE_DEFS: Record<string, TileDef> = {
             { label: 'Diagonal Relative Radius', min: 0.01, max: 2.0, defaultValue: 0.5, step: 0.01 },
         ],
     },
+    // Spring tile: disabled for now. To enable, uncomment this entry, its
+    // imports above, SPRING in lib/parameters.ts, and "spring" in main.py
+    // (TILE_TYPE_MAP + TILE_PARAM_COUNTS). The DLL reads 4 params in this order.
+    // [SPRING]: {
+    //     label: 'Spring',
+    //     imageUrl: springImg,
+    //     sliders: [
+    //         { label: 'Helix Loops', min: 1, max: 5, defaultValue: 2, step: 1 },
+    //         { label: 'Helix Thickness', min: 0.01, max: 0.1, defaultValue: 0.05, step: 0.01 },
+    //         { label: 'Helix Size', min: 0.1, max: 0.5, defaultValue: 0.4, step: 0.01 },
+    //         { label: 'Base Thickness', min: 0.0, max: 0.2, defaultValue: 0.1, step: 0.01 },
+    //     ],
+    // },
     // [CROSS_DIAGONAL +"x"]: {
     //     label: 'Cross Diagonalx',
     //     imageUrl: crossDiagonalImg,

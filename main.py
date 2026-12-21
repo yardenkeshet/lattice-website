@@ -34,6 +34,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 MSDLL_TILE_CROSS          = 0
 MSDLL_TILE_DIAGONAL       = 1
 MSDLL_TILE_CROSS_DIAGONAL = 2
+# MSDLL_TILE_SPRING         = 3   # spring tile: disabled for now
 
 CALC_MODE_EXTRUSION  = 'extrusion'
 CALC_MODE_REVOLUTION = 'revolution'
@@ -49,6 +50,7 @@ TILE_TYPE_MAP = {
     "cross":          MSDLL_TILE_CROSS,
     "diagonal":       MSDLL_TILE_DIAGONAL,
     "cross_diagonal": MSDLL_TILE_CROSS_DIAGONAL,
+    # "spring":         MSDLL_TILE_SPRING,
     # "cross_diagonalx": MSDLL_TILE_CROSS_DIAGONAL
 }
 
@@ -70,6 +72,7 @@ TILE_PARAM_COUNTS = {
     "cross":          3,
     "diagonal":       3,
     "cross_diagonal": 3,
+    # "spring":         4,   # (#loops, helix diam., helix loop diam., base thickness)
 }
 
 

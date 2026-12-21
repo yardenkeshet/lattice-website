@@ -18,6 +18,10 @@ import shutil
 from ctypes import c_void_p, c_char_p, c_int, c_double, POINTER, Structure, CFUNCTYPE
 from typing import Callable
 
+import logging
+
+_log = logging.getLogger('lattice')   # same logger main.py writes to lattice.log
+
 
 class _PRInfoStruct(Structure):
     _fields_ = [("InitMsg", c_char_p), ("Progress", c_int)]
@@ -38,6 +42,7 @@ def _call(fn, *args):
 class DllInstance:
     def __init__(self, dll_path: str, emit: Callable[[str, str, dict], None]):
         self._emit = emit
+        self._label = 'background' if 'dll_background_instance' in dll_path else 'main'
         self._current_sid: str | None = None
         self._dll = ctypes.CDLL(dll_path)
 
@@ -150,8 +155,14 @@ class DllInstance:
         """Sets the tessellation fineness used by every later OBJ export on
         this instance (MSDLLGetTile, MSDLLMSFrom*, MSDLLIGES2OBJ). The DLL
         accepts integers in [2, 200] (higher = finer) and returns an error
-        string otherwise."""
-        return _call(self._dll.MSDLLSetPolyTolerance, c_int(tolerance))
+        string otherwise. Called before every OBJ-producing call (see
+        _call_with_tolerance), so success is logged at DEBUG only."""
+        err = _call(self._dll.MSDLLSetPolyTolerance, c_int(tolerance))
+        if err:
+            _log.warning(f"[TESS] {self._label} DLL: MSDLLSetPolyTolerance({tolerance}) failed: {err}")
+        else:
+            _log.debug(f"[TESS] {self._label} DLL: MSDLLSetPolyTolerance({tolerance}) OK")
+        return err
 
 
 def prepare_background_dll_copy(source_dll_path: str, source_manifest_path: str, dest_dir: str) -> str:
