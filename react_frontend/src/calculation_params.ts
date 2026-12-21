@@ -13,6 +13,11 @@ export type CalcMode = keyof typeof CALC_MODE_DEFS
 
 export const MAX_EXTRUSION_LENGTH = 100;
 
+// Tessellation fineness for every OBJ the DLL writes (surface preview, tile,
+// macro shape, lattice) — MSDLLSetPolyTolerance accepts integers in [2, 200],
+// higher = finer. Keep in sync with TOLERANCE_* in main.py.
+export const TESSELLATION_TOLERANCE = { min: 2, max: 200, default: 20 } as const;
+
 // images for the tile type buttons in the UI
 // to add a new tile type follow these 2 steps:
 // 1/2 add new image to react_frontend/src/assets/TileTypes/ and import it below

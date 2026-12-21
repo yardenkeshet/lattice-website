@@ -41,7 +41,7 @@ def _install_fake_revolution(monkeypatch, delay=0.3):
     dict already captured the original function reference at import time."""
     calls = []
 
-    def _fake(dll_instance, out_folder, igs_path, igs_path2, num_tiles, tile_params, grading_params, tile_type_int, extrude_length):
+    def _fake(dll_instance, out_folder, igs_path, igs_path2, num_tiles, tile_params, grading_params, tile_type_int, extrude_length, tolerance):
         calls.append(time.time())
         time.sleep(delay)
         return "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "MSRevolv.obj", "MSRevolv.igs"
@@ -196,7 +196,7 @@ def test_tile_call_is_not_blocked_by_a_running_main_calculation(monkeypatch):
 
     start = time.time()
     c2.emit('calculate_tile', {
-        'values': [0.15, 0.05, 0.0], 'type': 'cross', 'tolerance': 0.0,
+        'values': [0.15, 0.05, 0.0], 'type': 'cross', 'tolerance': 20,
     })
     assert _wait_until(lambda: any(
         m['name'] == 'result' for m in c2.get_received()
@@ -344,7 +344,7 @@ def test_real_calculate_saves_original_upload_and_logs_its_path(monkeypatch, tmp
 def test_ruling_mode_saves_both_surfaces(monkeypatch, tmp_path):
     monkeypatch.setattr(main_module, 'DATA_DIR', str(tmp_path))
 
-    def _fake_ruling(dll_instance, out_folder, igs_path, igs_path2, num_tiles, tile_params, grading_params, tile_type_int, extrude_length):
+    def _fake_ruling(dll_instance, out_folder, igs_path, igs_path2, num_tiles, tile_params, grading_params, tile_type_int, extrude_length, tolerance):
         return "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "MSRuled.obj", "MSRuled.igs"
 
     monkeypatch.setitem(main_module.CALC_MODE_DISPATCH, main_module.CALC_MODE_RULING, _fake_ruling)
@@ -415,7 +415,7 @@ def test_calculate_forwards_six_tile_params_in_order(monkeypatch, calc_mode):
     order, as the double[] handed to the MSDLLMSFrom* call."""
     received = []
 
-    def _fake(dll_instance, out_folder, igs_path, igs_path2, num_tiles, tile_params, grading_params, tile_type_int, extrude_length):
+    def _fake(dll_instance, out_folder, igs_path, igs_path2, num_tiles, tile_params, grading_params, tile_type_int, extrude_length, tolerance):
         received.append(list(tile_params))
         return "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "out.obj", "out.igs"
 
@@ -456,3 +456,73 @@ def test_short_list_is_padded_to_tile_type_count(monkeypatch):
     monkeypatch.setitem(main_module.TILE_PARAM_COUNTS, 'six_param_tile', 6)
     assert main_module.parse_tile_params([0.1, 0.2], 'six_param_tile') == [0.1, 0.2, 0.0, 0.0, 0.0, 0.0]
     assert main_module.parse_tile_params(SIX_TILE_PARAMS, 'six_param_tile') == SIX_TILE_PARAMS
+
+
+@pytest.mark.parametrize("raw, expected", [
+    (None, main_module.TOLERANCE_DEFAULT), ('', main_module.TOLERANCE_DEFAULT),
+    (2, 2), (200, 200), (50.0, 50), ('35', 35),
+])
+def test_parse_tolerance_accepts(raw, expected):
+    assert main_module.parse_tolerance(raw) == expected
+
+
+@pytest.mark.parametrize("raw", [0, 1, 201, 0.5, 20.5, 'abc', True, [20]])
+def test_parse_tolerance_rejects(raw):
+    with pytest.raises((TypeError, ValueError)):
+        main_module.parse_tolerance(raw)
+
+
+@pytest.mark.parametrize('calc_mode', ['extrusion', 'revolution', 'ruling'])
+def test_calculate_forwards_tolerance(monkeypatch, calc_mode):
+    received = []
+
+    def _fake(dll_instance, out_folder, igs_path, igs_path2, num_tiles, tile_params, grading_params, tile_type_int, extrude_length, tolerance):
+        received.append(tolerance)
+        return "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "out.obj", "out.igs"
+
+    monkeypatch.setitem(main_module.CALC_MODE_DISPATCH, calc_mode, _fake)
+
+    c1 = main_module.socketio.test_client(main_module.app)
+    c1.get_received()
+    payload = _calc_payload()
+    payload['args']['calcMode'] = calc_mode
+    payload['tolerance'] = 120
+    if calc_mode == 'ruling':
+        payload['surface2_b64'] = base64.b64encode(b'second surface bytes').decode('ascii')
+    c1.emit('calculate', payload)
+
+    assert _wait_until(lambda: any(e['name'] == 'result' for e in c1.get_received()), timeout=5.0)
+    assert received == [120]
+
+
+def test_calculate_rejects_out_of_range_tolerance(monkeypatch):
+    def _fake(*args):
+        raise AssertionError("must not reach the DLL")
+
+    monkeypatch.setitem(main_module.CALC_MODE_DISPATCH, main_module.CALC_MODE_REVOLUTION, _fake)
+    c1 = main_module.socketio.test_client(main_module.app)
+    c1.get_received()
+    payload = _calc_payload()
+    payload['tolerance'] = 500
+    c1.emit('calculate', payload)
+
+    events = []
+    assert _wait_until(lambda: events.extend(c1.get_received()) or any(e['name'] == 'error' for e in events))
+    assert 'tolerance' in next(e for e in events if e['name'] == 'error')['args'][0]['msg']
+
+
+def test_calculate_tile_forwards_tolerance(monkeypatch):
+    received = []
+
+    def _fake_calculate_tile(dll_instance, tile_params, graded, tile_type_str, tolerance, sid):
+        received.append(tolerance)
+
+    monkeypatch.setattr(main_module, 'calculate_tile', _fake_calculate_tile)
+
+    c1 = main_module.socketio.test_client(main_module.app)
+    c1.get_received()
+    c1.emit('calculate_tile', {'type': 'cross', 'values': [0.2, 0.0, 0.4], 'tolerance': 64})
+    c1.emit('calculate_tile', {'type': 'cross', 'values': [0.2, 0.0, 0.4]})
+
+    assert _wait_until(lambda: len(received) == 2, timeout=2.0)
+    assert received == [64, main_module.TOLERANCE_DEFAULT]

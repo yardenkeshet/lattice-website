@@ -109,38 +109,48 @@ class DllInstance:
             return
         self._emit("update", self._current_sid, {"type": "progress_end", "progress": 100})
 
-    def get_tile(self, tile_type, tile_params, graded, tolerance, out_obj_file: bytes):
-        # `tolerance` is accepted for caller compatibility but not passed:
-        # MSDLLGetTile takes no tolerance. Tessellation fineness is global
-        # DLL state — see set_poly_tolerance().
-        return _call(self._dll.MSDLLGetTile, tile_type, tile_params, graded, out_obj_file)
+    def _call_with_tolerance(self, tolerance: int, fn, *args) -> str | None:
+        """Tessellation fineness is global state inside the DLL, not an
+        argument of any OBJ-producing function, so it is (re)applied right
+        before every such call: whatever the previous caller on this
+        instance left behind never leaks into this one. Callers already
+        serialize access to an instance, so set + call can't be split by
+        another request. A rejected tolerance aborts the call."""
+        err = self.set_poly_tolerance(tolerance)
+        if err:
+            return err
+        return _call(fn, *args)
+
+    def get_tile(self, tile_type, tile_params, graded, tolerance: int, out_obj_file: bytes):
+        return self._call_with_tolerance(tolerance, self._dll.MSDLLGetTile,
+                                         tile_type, tile_params, graded, out_obj_file)
 
     def from_revolution(self, srf_igs: bytes, num_tiles, graded, tile_type, tile_params,
-                         out_igs: bytes, out_obj: bytes):
-        return _call(self._dll.MSDLLMSFromRevolution,
-                     srf_igs, num_tiles, graded, tile_type, tile_params, out_igs, out_obj)
+                         out_igs: bytes, out_obj: bytes, tolerance: int):
+        return self._call_with_tolerance(tolerance, self._dll.MSDLLMSFromRevolution,
+                                         srf_igs, num_tiles, graded, tile_type, tile_params,
+                                         out_igs, out_obj)
 
     def from_extrusion(self, srf_igs: bytes, extrude_length: float, num_tiles, graded,
-                        tile_type, tile_params, out_igs: bytes, out_obj: bytes):
-        return _call(self._dll.MSDLLMSFromExtrusion,
-                     srf_igs, c_double(extrude_length), num_tiles, graded,
-                     tile_type, tile_params, out_igs, out_obj)
+                        tile_type, tile_params, out_igs: bytes, out_obj: bytes, tolerance: int):
+        return self._call_with_tolerance(tolerance, self._dll.MSDLLMSFromExtrusion,
+                                         srf_igs, c_double(extrude_length), num_tiles, graded,
+                                         tile_type, tile_params, out_igs, out_obj)
 
     def from_ruling(self, srf1: bytes, srf2: bytes, num_tiles, graded, tile_type, tile_params,
-                     out_igs: bytes, out_obj: bytes):
-        return _call(self._dll.MSDLLMSFromRuling,
-                     srf1, srf2, num_tiles, graded, tile_type, tile_params, out_igs, out_obj)
+                     out_igs: bytes, out_obj: bytes, tolerance: int):
+        return self._call_with_tolerance(tolerance, self._dll.MSDLLMSFromRuling,
+                                         srf1, srf2, num_tiles, graded, tile_type, tile_params,
+                                         out_igs, out_obj)
 
-    def iges2obj(self, igs_file: bytes, obj_file: bytes, tolerance=None) -> str | None:
-        # `tolerance` is accepted for caller compatibility but not passed:
-        # MSDLLIGES2OBJ takes only the two file paths. Tessellation fineness
-        # is global DLL state — see set_poly_tolerance().
-        return _call(self._dll.MSDLLIGES2OBJ, igs_file, obj_file)
+    def iges2obj(self, igs_file: bytes, obj_file: bytes, tolerance: int) -> str | None:
+        return self._call_with_tolerance(tolerance, self._dll.MSDLLIGES2OBJ, igs_file, obj_file)
 
     def set_poly_tolerance(self, tolerance: int) -> str | None:
         """Sets the tessellation fineness used by every later OBJ export on
         this instance (MSDLLGetTile, MSDLLMSFrom*, MSDLLIGES2OBJ). The DLL
-        accepts integers in [2, 200] and returns an error string otherwise."""
+        accepts integers in [2, 200] (higher = finer) and returns an error
+        string otherwise."""
         return _call(self._dll.MSDLLSetPolyTolerance, c_int(tolerance))
 
 

@@ -29,7 +29,7 @@ import {
   ACCEPTED_FILE_EXT,
   type ShadingMode,
 } from '../lib/parameters'
-import { CALC_MODE_DEFS, type CalcMode, type TileType } from '../calculation_params'
+import { CALC_MODE_DEFS, TESSELLATION_TOLERANCE, type CalcMode, type TileType } from '../calculation_params'
 import type { CalculateArgs, ValidationError } from '../api/types'
 
 /* ─── IGS conversion utility ─── */
@@ -40,7 +40,7 @@ import type { CalculateArgs, ValidationError } from '../api/types'
  * can resend them at Calculate time — the backend no longer persists
  * uploaded files between requests.
  */
-async function convertIgsFile(file: File, tolerance: number = 0.0): Promise<{ objFile: File; igsB64: string }> {
+async function convertIgsFile(file: File, tolerance: number): Promise<{ objFile: File; igsB64: string }> {
   const [objB64, igsB64, ...rest] = await Promise.all([convertIgsToObj(file, tolerance), fileToBase64(file)])
   if (import.meta.env.DEV) {
     console.log("rest:", rest)
@@ -175,7 +175,7 @@ export function ToolPage() {
   const [uploadedIgsB64_2, setUploadedIgsB64_2] = React.useState<string | null>(null)
 
   /* ── Tessellation tolerance + original IGS file references for re-conversion ── */
-  const [igsConversionTolerance, setIgsConversionTolerance] = React.useState(0.0)
+  const [igsConversionTolerance, setIgsConversionTolerance] = React.useState<number>(TESSELLATION_TOLERANCE.default)
   // Keep a reference to the original File objects so tolerance changes can re-convert
   const [originalIgsFile,  setOriginalIgsFile]  = React.useState<File | null>(null)
   const [originalIgsFile2, setOriginalIgsFile2] = React.useState<File | null>(null)
