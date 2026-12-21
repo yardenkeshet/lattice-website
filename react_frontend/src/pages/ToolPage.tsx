@@ -436,32 +436,34 @@ export function ToolPage() {
   const handleToleranceChange = React.useCallback((v: number) => {
     setErrorMsg(null)
     setIgsConversionTolerance(v)
-    const conversions: Promise<void>[] = []
-    if (originalIgsFile) {
-      conversions.push(
-        convertIgsFile(originalIgsFile, v)
-          .then(({ objFile, igsB64 }) => {
-            setUploadedFile(objFile)
-            setUploadedIgsB64(igsB64)
-          })
-          .catch(() => {/* ignore re-conversion failures silently */})
-      )
-    }
-    if (originalIgsFile2) {
-      conversions.push(
-        convertIgsFile(originalIgsFile2, v)
-          .then(({ objFile, igsB64 }) => {
-            setUploadedFile2(objFile)
-            setUploadedIgsB64_2(igsB64)
-          })
-          .catch(() => {})
-      )
-    }
-    Promise.all(conversions).then(() => {
-      socket.calculateTile({ type: tileType, values: tileSliderValues, tolerance: v })
+    socket.setTolerance(v).then(() => {
+      const conversions: Promise<void>[] = []
+      if (originalIgsFile) {
+        conversions.push(
+          convertIgsFile(originalIgsFile, v)
+            .then(({ objFile, igsB64 }) => {
+              setUploadedFile(objFile)
+              setUploadedIgsB64(igsB64)
+            })
+            .catch(() => {/* ignore re-conversion failures silently */})
+        )
+      }
+      if (originalIgsFile2) {
+        conversions.push(
+          convertIgsFile(originalIgsFile2, v)
+            .then(({ objFile, igsB64 }) => {
+              setUploadedFile2(objFile)
+              setUploadedIgsB64_2(igsB64)
+            })
+            .catch(() => {})
+        )
+      }
+      Promise.all(conversions).then(() => {
+        socket.calculateTile({ type: tileType, values: tileSliderValues, tolerance: v })
+      })
     })
   }, [originalIgsFile, originalIgsFile2, tileType, tileSliderValues, socket, setErrorMsg])
-
+  
   /* ── Tile param commit (mouse-up or badge Enter) → calculateTile, no camera reset ── */
   const handleTileSliderCommit = React.useCallback((values: number[]) => {
     setErrorMsg(null)

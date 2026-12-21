@@ -103,8 +103,10 @@ void main(int arc, char **argv)
 	*SrfRuled2IgsFile = "Input/RuledSrf2.igs",
         *SrfExtrdIgsFile = "Input/ExtrudeSrf.igs",
         *SrfRevolvIgsFile = "Input/RevolveSrf.igs",
-        *SrfOBJOutputFile = "Data/IGSConverted.obj";
-    double TileParams[3],
+        *SrfOBJOutputFile = "Data/IGSConverted.obj",
+	*VolDuckItdFile = "Input/DuckVol.itd",
+      *VolSoleItdFile = "Input/SoleVol.itd";
+    double TileParams[4],
         Graded[2] = { 0.5, 1.5 };
 
     MSDLLSetPolyTolerance(20);
@@ -130,6 +132,12 @@ void main(int arc, char **argv)
     TileParams[1] = 3.5;
     ErrStr = MSDLLGetTile(MSDLL_TILE_CROSS_DIAGONAL, TileParams, Graded,
 			  "Data/TileCrossDiag.obj");
+    TileParams[0] = 3.0;
+    TileParams[1] = 0.05;
+    TileParams[2] = 0.4;
+    TileParams[3] = 0.1;
+    ErrStr = MSDLLGetTile(MSDLL_TILE_SPRING, TileParams, Graded,
+			  "Data/TileSpring.obj");
 
     fprintf(stderr, "Processing Extrusion...\n");
 
@@ -208,6 +216,43 @@ void main(int arc, char **argv)
 			       NumTiles, Graded, MSDLL_TILE_CROSS_DIAGONAL,
 			       TileParams, "Data/MSRuled2.igs",
 			       "Data/MSRuled2.obj");
+    if (ErrStr != NULL)
+        fprintf(stderr, ErrStr);
+
+    NumTiles[0] = NumTiles[1] = 3;
+    TileParams[0] = 2.0;
+    TileParams[1] = 0.075;
+    TileParams[2] = 0.35;
+    TileParams[3] = 0.1;
+
+    ErrStr = MSDLLMSFromRuling(SrfRuled1IgsFile, SrfRuled2IgsFile,
+			       NumTiles, Graded, MSDLL_TILE_SPRING,
+			       TileParams, "Data/MSRuled3.igs",
+			       "Data/MSRuled3.obj");
+    if (ErrStr != NULL)
+        fprintf(stderr, ErrStr);
+
+    TileParams[0] = 0.2;
+    TileParams[1] = 0.0;
+
+    fprintf(stderr, "Processing Sole volume...\n");
+
+    NumTiles[0] = NumTiles[1] = 10;
+    NumTiles[2] = 1;
+    ErrStr = MSDLLMSFromVolume(VolSoleItdFile,
+			       NumTiles, Graded, MSDLL_TILE_CROSS,
+			       TileParams, "Data/MSSoleVolume.igs",
+			       "Data/MSSoleVolume.obj");
+    if (ErrStr != NULL)
+        fprintf(stderr, ErrStr);
+
+    fprintf(stderr, "Processing Duck volume...\n");
+
+    NumTiles[0] = NumTiles[1] = NumTiles[2] = 5;
+    ErrStr = MSDLLMSFromVolume(VolDuckItdFile,
+			       NumTiles, Graded, MSDLL_TILE_CROSS,
+			       TileParams, "Data/MSDuckVolume.igs",
+			       "Data/MSDuckVolume.obj");
     if (ErrStr != NULL)
         fprintf(stderr, ErrStr);
 

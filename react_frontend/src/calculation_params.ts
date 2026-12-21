@@ -1,4 +1,5 @@
-import { CROSS, CROSS_DIAGONAL, DIAGONAL, EXTRUSION, REVOLUTION, RULING, type TileDef } from "./lib/parameters";
+import { CROSS, CROSS_DIAGONAL, DIAGONAL, EXTRUSION, REVOLUTION,  RULING, type TileDef } from "./lib/parameters";
+//import { CROSS, CROSS_DIAGONAL, DIAGONAL, EXTRUSION, REVOLUTION, SPRING, RULING, type TileDef } from "./lib/parameters";
 
 // Calculation modes and their required number of input files
 // to add a new calculation mode, add it to this list and to the CALC_MODE_DEFS object below
@@ -19,6 +20,8 @@ export const MAX_EXTRUSION_LENGTH = 100;
 import crossImg from './assets/TileTypes/cross.png'
 import diagonalImg from './assets/TileTypes/diagonal.png'
 import crossDiagonalImg from './assets/TileTypes/cross-diagonal.png'
+//import springImg from './assets/TileTypes/spring.png'
+
 
 // 2/2 add new tile type to the TILE_DEFS object below, with its label, image and sliders
 export const TILE_DEFS: Record<string, TileDef> = {
@@ -47,6 +50,18 @@ export const TILE_DEFS: Record<string, TileDef> = {
             { label: 'Diagonal Relative Radius', min: 0.01, max: 2.0, defaultValue: 0.5, step: 0.01 },
         ],
     },
+//	[SPRING]: {
+//    label: 'Spring',
+//    imageUrl: springImg,
+//    sliders: [
+//        { label: 'Num Spirals', min: 1.0, max: 1.0, defaultValue: 2, step: 0.01 },
+//        { label: 'Helix Thickness', min: 0.01, max: 0.1, defaultValue: 0.05, step: 0.01 },
+//        { label: 'Helix Size', min: 0.1, max: 0.5, defaultValue: 0.4, step: 0.01 },
+//        { label: 'Wall Thickness', min: 0.0, max: 0.2, defaultValue: 0.1, step: 0.01 },
+//        // one entry per tile parameter, in the order the DLL/backend expects
+//    ],
+//	},
+
     // [CROSS_DIAGONAL +"x"]: {
     //     label: 'Cross Diagonalx',
     //     imageUrl: crossDiagonalImg,

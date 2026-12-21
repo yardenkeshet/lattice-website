@@ -4,7 +4,8 @@
 typedef enum {
     MSDLL_TILE_CROSS,
     MSDLL_TILE_DIAGONAL,
-    MSDLL_TILE_CROSS_DIAGONAL
+    MSDLL_TILE_CROSS_DIAGONAL,
+    MSDLL_TILE_SPRING
 } MSDLLTileType;
 
 void MSDLLSetProgressReportFuncs(
@@ -39,6 +40,13 @@ const char *MSDLLMSFromRevolution(const char *SrfIgsFile,
 				  double *TileParams,
 				  const char *MSIGSFile,
 				  const char *MSTLSFile);
+const char *MSDLLMSFromVolume(const char *VOlItdFile,
+			      int NumTiles[3],
+			      double Graded[2],
+			      MSDLLTileType TileType,
+			      double *TileParams,
+			      const char *MSIGSFile,
+			      const char *MSTLSFile);
 const char *MSDLLIGES2OBJ(const char *SrfIgsFile, const char *SrfSTLFile);
 const char *MSDLLSetPolyTolerance(int Tolerance);
 

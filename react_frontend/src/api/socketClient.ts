@@ -79,6 +79,14 @@ export class LatticeSocketClient {
     this.socket.emit('calculate_tile', payload);
   }
 
+/** Sets the global tessellation fineness on the server's DLLs. Resolves
+ *  once the server has applied it. */
+setTolerance(tolerance: number): Promise<void> {
+  return new Promise(resolve => {
+    this.socket.emit('set_tolerance', { tolerance }, () => resolve());
+  });
+}
+
   // ── Server → Client ───────────────────────────────────────────────────────
 
   onConnect(handler: ConnectHandler): () => void {

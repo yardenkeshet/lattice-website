@@ -34,6 +34,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 MSDLL_TILE_CROSS          = 0
 MSDLL_TILE_DIAGONAL       = 1
 MSDLL_TILE_CROSS_DIAGONAL = 2
+MSDLL_TILE_SPRING   = 3
 
 CALC_MODE_EXTRUSION  = 'extrusion'
 CALC_MODE_REVOLUTION = 'revolution'
@@ -49,7 +50,7 @@ TILE_TYPE_MAP = {
     "cross":          MSDLL_TILE_CROSS,
     "diagonal":       MSDLL_TILE_DIAGONAL,
     "cross_diagonal": MSDLL_TILE_CROSS_DIAGONAL,
-    # "cross_diagonalx": MSDLL_TILE_CROSS_DIAGONAL
+    "spring": MSDLL_TILE_SPRING,
 }
 
 VALID_CALC_MODES = {
@@ -1033,6 +1034,8 @@ def _run_calculate_job(job: Job) -> None:
     """CalcQueueManager's run_job callback — Lane A (main queue). Runs on
     the queue's dedicated worker thread — never concurrently with another
     call to this function, and never while dll_main is otherwise in use."""
+    if _pending_main_fineness is not None:
+        dll_main.set_poly_tolerance(_pending_main_fineness)
     dll_result = _run_calculate_dll_phase(dll_main, job.payload, job.sid)
     queue_manager.mark_dll_free()
     if dll_result is not None:
@@ -1057,6 +1060,45 @@ def _run_silent_calculate(sid: str, payload: dict) -> None:
 
 queue_manager = CalcQueueManager(run_job=_run_calculate_job, emit=_emit_queue_event, max_waiting=MAX_QUEUE_WAITING)
 queue_manager.start()
+
+POLY_FINENESS_MIN = 2
+POLY_FINENESS_MAX = 20
+_pending_main_fineness = None   # applied to dll_main before its next job
+
+def tolerance_to_fineness(tolerance) -> int:
+    t = min(max(float(tolerance), 0.0), 1.0)
+    return int(round(POLY_FINENESS_MAX - t * (POLY_FINENESS_MAX - POLY_FINENESS_MIN)))
+
+
+_startup_fineness = tolerance_to_fineness(0.0)   # slider default
+dll_main.set_poly_tolerance(_startup_fineness)
+dll_background.set_poly_tolerance(_startup_fineness)
+
+
+@socketio.on('set_tolerance')
+def handle_set_tolerance(data):
+    global _pending_main_fineness
+    sid = request.sid
+    try:
+        fineness = tolerance_to_fineness(data.get('tolerance', 0.0))
+    except (TypeError, ValueError) as exc:
+        logger.warning(f"[TESS] bad tolerance: {exc}", extra=_log_extra(sid))
+        return False
+
+    # Background DLL: take its lane so it is never changed mid-call
+    if dll_background_lane.acquire_blocking(timeout=30.0):
+        try:
+            err = dll_background.set_poly_tolerance(fineness)
+            if err:
+                logger.warning(f"[TESS] background: {err}", extra=_log_extra(sid))
+        finally:
+            dll_background_lane.release()
+
+    # Main DLL may be mid-calculation; the queue worker applies this before its next job
+    _pending_main_fineness = fineness
+    logger.info(f"[TESS] tolerance {data.get('tolerance')} -> fineness {fineness}",
+                extra=_log_extra(sid))
+    return True   # ack resolves setTolerance() in the browser
 
 
 @socketio.on('calculate_tile')

@@ -1,0 +1,67 @@
+
+
+cross = coerce( cbspline( 3,
+		          list( ctlpt( E3, 0.7, 0.0, 0. ),
+				ctlpt( E3, 0.2, 0.0, 0 ),
+				ctlpt( E3, 0.1, 0.0, 0.2 ),
+				ctlpt( E3, 0.1, 0.0, 0.6 ),
+				ctlpt( E3, 0.6, 0.0, 0.6 ),
+				ctlpt( E3, 0.8, 0.0, 0.8 ),
+				ctlpt( E3, 0.8, 0.0, 1.4 ),
+				ctlpt( E3, 0.6, 0.0, 1.6 ) ),
+			  list( KV_OPEN ) ) * rx( 90 ),
+		 E2 );
+
+CrossSrf = ruledSrf( cross, offset( cross, 0.15, 0.05, false ) ) * rx( -90 );
+
+interact( list( axes, CrossSrf ) );
+
+Tv = tvPRev( CrossSrf );
+
+interact( list( axes, TV ) );
+
+save( "WineGlassSec.igs", CrossSrf );
+
+#############################################################################
+
+cross = cbspline( 3,
+	          list( ctlpt( E2, 0.9, 1.8 ),
+			ctlpt( E2, 0.8, 0.3 ),
+			ctlpt( E2, 0.8, 0.0 ),
+			ctlpt( E2, 0.5, 0.0 ),
+			ctlpt( E2, 0.0, 0.0 ) ),
+		  list( KV_OPEN ) );
+
+interact( list( axes, Cross ) );
+
+CrossSrf = ruledSrf( cross, offset( cross, -0.15, 0.01, true ) ) * rx( 90 );
+
+interact( list( axes, CrossSrf ) );
+
+Tv = tvPRev( CrossSrf );
+
+interact( list( axes, TV ) );
+
+save( "CupSec.igs", CrossSrf );
+
+#############################################################################
+
+Sec = cbspline( 4,
+    list( ctlpt( E2, 0.732, 1.7 ),
+          ctlpt( E2, 0.353, 1.488 ),
+          ctlpt( E2, 0.372, 1.143 ),
+          ctlpt( E2, 0.873, 0.928 ),
+          ctlpt( E2, 1.323, 0.238 ),
+          ctlpt( E2, 1.239, -0.433 ),
+          ctlpt( E2, 0.456, -0.809 ),
+          ctlpt( E2, 0.453, -1.089 ),
+          ctlpt( E2, 0.805, -1.5 ) ),
+    list( kv_open ) ):
+
+CrossSrf = ruledSrf( Sec, offset( Sec, 0.15, 0.05, false ) ) * rx( -90 ):
+
+Tv = tvPRev( CrossSrf ):
+
+interact( list( axes, TV ) );
+
+save( "VaseSec.igs", CrossSrf );
